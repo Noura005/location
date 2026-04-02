@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Multi-Phone Location to Blynk</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+      background: #f4f4f4;
+    }
+
+    .card {
+      background: white;
+      padding: 15px;
+      border-radius: 10px;
+      margin-bottom: 15px;
+    }
+
+    button {
+      margin: 5px;
+      padding: 10px 14px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    #status {
+      background: #111;
+      color: #eee;
+      padding: 12px;
+      border-radius: 8px;
+      min-height: 150px;
+      white-space: pre-line;
+    }
+
+    .small {
+      color: #555;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+
+  <h2>Live Multi-Phone Location to Blynk</h2>
+
+  <div class="card">
+    <p class="small">
+      This page sends your phone GPS to Blynk V0 as:
+      <strong>longitude,latitude</strong>
+    </p>
+
+    <button onclick="sendToOne('amel_iphone')">Amel's iPhone</button>
+    <button onclick="sendToOne('noura_iphone')">Noura's iPhone</button>
+    <button onclick="sendToOne('nouf_iphone')">Nouf's iPhone</button>
+    <button onclick="sendToOne('deem_iphone')">Deem's iPhone</button>
+    <button onclick="sendToOne('sara_iphone')">Sara's iPhone</button>
+    <button onclick="sendToOne('esp32_tracker')">ESP32</button>
+    <button onclick="sendToAll()">Send to ALL</button>
+  </div>
+
+  <div class="card">
+    <button onclick="startLiveToOne('amel_iphone')">Live to Amel</button>
+    <button onclick="startLiveToOne('noura_iphone')">Live to Noura</button>
+    <button onclick="startLiveToOne('nouf_iphone')">Live to Nouf</button>
+    <button onclick="startLiveToOne('deem_iphone')">Live to Deem</button>
+    <button onclick="startLiveToOne('sara_iphone')">Live to Sara</button>
+    <button onclick="startLiveToOne('esp32_tracker')">Live to ESP32</button>
+    <button onclick="startLiveToAll()">Live to ALL</button>
+    <button onclick="stopLive()">Stop Live</button>
+  </div>
+
+  <div class="card">
+    <div id="status">Waiting...</div>
+  </div>
+
+  <script>
+    const devices = {
+      amel_iphone: { token: "IsTcESAUxHzHB5CmhU0ZyKixxuCuf8Bg" },
+      noura_iphone: { token: "D04TcTN1VFfbuUtkTU9MUSC0a0i0dMh7" },
+      nouf_iphone: { token: "JgwzYkbMKypDuIgS6dINtUqWtpnOjjmA" },
+      deem_iphone: { token: "aqHOXGoBCGMx_b0-T64DuU8yOh-TMi6b" },
+      sara_iphone: { token: "Mm7mnkWenPww7RhyXhW6YWuPBMkYCbxn" },
+      esp32_tracker: { token: "R8Pu4s2LlBckaxsTy__Rrk4hsf6aDKhk" }
+    };
+
+    let watchId = null;
+    let lastSentAt = 0;
+    const minSendIntervalMs = 2000; // prevents too many requests
+
+    function setStatus(msg) {
+      document.getElementById("status").textContent = msg;
+    }
+
+    function getCurrentLocation() {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) {
+          reject(new Error("Geolocation is not supported by this browser."));
+          return;
+        }
+
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            resolve({
+              lat: pos.coords.latitude,
+              lon: pos.coords.longitude,
+              accuracy: pos.coords.accuracy
+            });
+          },
+          (err) => reject(err),
+          {
+            enableHighAccuracy: true,
+            timeout: 10000,
+            maximumAge: 0
+          }
+        );
+      });
+    }
+
+    async function updateBlynkDevice(deviceName, lat, lon) {
+      const token = devices[deviceName].token;
+      const url = `https://blynk.cloud/external/api/update?token=${encodeURIComponent(token)}&v0=${encodeURIComponent(lon)},${encodeURIComponent(lat)}`;
+
+      const res = await fetch(url, { method: "GET" });
+      const text = await res.text();
+
+      if (!res.ok) {
+        throw new Error(`${deviceName}: ${text || res.status}`);
+      }
+
+      return `${deviceName}: ${text || "OK"}`;
+    }
+
+    async function sendToOne(deviceName) {
+      try {
+        setStatus(`Getting location for ${deviceName}...`);
+
+        const { lat, lon, accuracy } = await getCurrentLocation();
+
+        setStatus(
+          `Location found.\nLatitude: ${lat}\nLongitude: ${lon}\nAccuracy: ${accuracy} m\nSending to ${deviceName}...`
+        );
+
+        const result = await updateBlynkDevice(deviceName, lat, lon);
+
+        setStatus(
+          `Done.\n${result}\n\nStored in Blynk V0 as:\n${lon},${lat}`
+        );
+      } catch (error) {
+        setStatus(`Error:\n${error.message || error}`);
+        console.error(error);
+      }
+    }
+
+    async function sendToAll() {
+      try {
+        setStatus("Getting location for all devices...");
+
+        const { lat, lon, accuracy } = await getCurrentLocation();
+
+        setStatus(
+          `Location found.\nLatitude: ${lat}\nLongitude: ${lon}\nAccuracy: ${accuracy} m\nSending to all devices...`
+        );
+
+        const results = [];
+
+        for (const deviceName of Object.keys(devices)) {
+          const result = await updateBlynkDevice(deviceName, lat, lon);
+          results.push(result);
+        }
+
+        setStatus(
+          `Done.\n${results.join("\n")}\n\nStored in each device V0 as:\n${lon},${lat}`
+        );
+      } catch (error) {
+        setStatus(`Error:\n${error.message || error}`);
+        console.error(error);
+      }
+    }
+
+    function stopLive() {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        setStatus("Live location stopped.");
+      } else {
+        setStatus("No live tracking is running.");
+      }
+    }
+
+    function startLiveToOne(deviceName) {
+      stopLive();
+
+      if (!navigator.geolocation) {
+        setStatus("Geolocation is not supported by this browser.");
+        return;
+      }
+
+      setStatus(`Starting live location to ${deviceName}...`);
+
+      watchId = navigator.geolocation.watchPosition(
+        async (pos) => {
+          const now = Date.now();
+          if (now - lastSentAt < minSendIntervalMs) return;
+          lastSentAt = now;
+
+          const lat = pos.coords.latitude;
+          const lon = pos.coords.longitude;
+          const accuracy = pos.coords.accuracy;
+
+          try {
+            const result = await updateBlynkDevice(deviceName, lat, lon);
+            setStatus(
+              `Live sending to ${deviceName}\nLatitude: ${lat}\nLongitude: ${lon}\nAccuracy: ${accuracy} m\n${result}`
+            );
+          } catch (error) {
+            setStatus(`Live send error:\n${error.message || error}`);
+            console.error(error);
+          }
+        },
+        (err) => {
+          setStatus(`Live tracking error:\n${err.message || err}`);
+          console.error(err);
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 0,
+          timeout: 10000
+        }
+      );
+    }
+
+    function startLiveToAll() {
+      stopLive();
+
+      if (!navigator.geolocation) {
+        setStatus("Geolocation is not supported by this browser.");
+        return;
+      }
+
+      setStatus("Starting live location to ALL devices...");
+
+      watchId = navigator.geolocation.watchPosition(
+        async (pos) => {
+          const now = Date.now();
+          if (now - lastSentAt < minSendIntervalMs) return;
+          lastSentAt = now;
+
+          const lat = pos.coords.latitude;
+          const lon = pos.coords.longitude;
+          const accuracy = pos.coords.accuracy;
+
+          try {
+            const results = [];
+            for (const deviceName of Object.keys(devices)) {
+              const result = await updateBlynkDevice(deviceName, lat, lon);
+              results.push(result);
+            }
+
+            setStatus(
+              `Live sending to ALL\nLatitude: ${lat}\nLongitude: ${lon}\nAccuracy: ${accuracy} m\n\n${results.join("\n")}`
+            );
+          } catch (error) {
+            setStatus(`Live send error:\n${error.message || error}`);
+            console.error(error);
+          }
+        },
+        (err) => {
+          setStatus(`Live tracking error:\n${err.message || err}`);
+          console.error(err);
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 0,
+          timeout: 10000
+        }
+      );
+    }
+  </script>
+
+</body>
+</html>
