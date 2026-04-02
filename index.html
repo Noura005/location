@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Send Location to Blynk</title>
+</head>
+<body>
+  <h2>Send my location to Blynk</h2>
+  <button onclick="sendLocation()">Send Location</button>
+  <p id="status"></p>
+
+  <script>
+    const token = "IsTcESAUxHzHB5CmhU0ZyKixxuCuf8Bg";
+
+    function sendLocation() {
+      const status = document.getElementById("status");
+
+      if (!navigator.geolocation) {
+        status.textContent = "Geolocation is not supported on this browser.";
+        return;
+      }
+
+      status.textContent = "Requesting location...";
+
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const lat = pos.coords.latitude;
+          const lon = pos.coords.longitude;
+
+          const url = `https://blynk.cloud/external/api/update?token=${token}&v0=${lon},${lat}`;
+
+          try {
+            const res = await fetch(url);
+            const text = await res.text();
+            status.textContent = `Sent to Blynk: ${text} | lon=${lon}, lat=${lat}`;
+          } catch (err) {
+            status.textContent = "Failed to send location to Blynk.";
+            console.error(err);
+          }
+        },
+        (err) => {
+          status.textContent = "Location permission denied or unavailable.";
+          console.error(err);
+        }
+      );
+    }
+  </script>
+</body>
+</html>
